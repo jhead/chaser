@@ -1,34 +1,71 @@
-import { useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import "./App.css";
 import styled from "@emotion/styled";
 import { ChaserVideoGrid } from "./components/ChaserVideoGrid";
 import { MapPanel } from "./components/ChaserMap";
 import { LiveCount } from "./components/LiveCount";
-import { WithChasers } from "./ctx/ChasersContext";
+import { RegionFilter } from "./components/RegionFilter";
+import { WithChasers, ChasersContext } from "./ctx/ChasersContext";
+import { ClusterBar } from "./components/ClusterBar";
+import { clusterStreams, Cluster } from "./utils/clustering";
 
-export default function App() {
+function AppInner() {
   const [mapOpen, setMapOpen] = useState(false);
   const [audioId, setAudioId] = useState<string | null>(null);
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [activeCluster, setActiveCluster] = useState<string | null>(null);
+  const [regionFilter, setRegionFilter] = useState<string | null>(null);
+
+  const { streams } = useContext(ChasersContext);
+
+  const clusters: Cluster[] = useMemo(
+    () => clusterStreams(streams),
+    [streams]
+  );
 
   const toggleAudio = (id: string) =>
     setAudioId((prev) => (prev === id ? null : id));
 
   return (
+    <Shell>
+      <Bar>
+        <Brand>CHASER</Brand>
+        <LiveCount />
+        <RegionFilter
+          streams={streams}
+          value={regionFilter}
+          onChange={setRegionFilter}
+        />
+        <Spacer />
+        <MapButton $active={mapOpen} onClick={() => setMapOpen((v) => !v)}>
+          Map
+        </MapButton>
+      </Bar>
+      <ClusterBar
+        clusters={clusters}
+        activeCluster={activeCluster}
+        onSelect={setActiveCluster}
+      />
+      <Stage>
+        <ChaserVideoGrid
+          audioId={audioId}
+          onAudioToggle={toggleAudio}
+          spotlightId={spotlightId}
+          onSpotlightChange={setSpotlightId}
+          clusters={clusters}
+          activeCluster={activeCluster}
+          regionFilter={regionFilter}
+        />
+        {mapOpen && <MapPanel onClose={() => setMapOpen(false)} />}
+      </Stage>
+    </Shell>
+  );
+}
+
+export default function App() {
+  return (
     <WithChasers>
-      <Shell>
-        <Bar>
-          <Brand>CHASER</Brand>
-          <LiveCount />
-          <Spacer />
-          <MapButton $active={mapOpen} onClick={() => setMapOpen((v) => !v)}>
-            Map
-          </MapButton>
-        </Bar>
-        <Stage>
-          <ChaserVideoGrid audioId={audioId} onAudioToggle={toggleAudio} />
-          {mapOpen && <MapPanel onClose={() => setMapOpen(false)} />}
-        </Stage>
-      </Shell>
+      <AppInner />
     </WithChasers>
   );
 }

@@ -1,22 +1,40 @@
 import Hls from "hls.js";
 import { useEffect, useRef } from "react";
 
+export type StreamHealth = "loading" | "playing" | "buffering" | "error";
+
 type Props = {
   src: string;
   muted: boolean;
+  onHealthChange: (status: StreamHealth) => void;
 };
 
-export const VideoPlayer: React.FC<Props> = ({ src, muted }) => {
+export const VideoPlayer: React.FC<Props> = ({ src, muted, onHealthChange }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
+    onHealthChange("loading");
+
     if (!Hls.isSupported()) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = src;
-        video.addEventListener("loadedmetadata", () => video.play().catch(() => {}));
+
+        const onLoadedMetadata = () => { onHealthChange("playing"); video.play().catch(() => {}); };
+        const onWaiting = () => onHealthChange("buffering");
+        const onPlaying = () => onHealthChange("playing");
+
+        video.addEventListener("loadedmetadata", onLoadedMetadata);
+        video.addEventListener("waiting", onWaiting);
+        video.addEventListener("playing", onPlaying);
+
+        return () => {
+          video.removeEventListener("loadedmetadata", onLoadedMetadata);
+          video.removeEventListener("waiting", onWaiting);
+          video.removeEventListener("playing", onPlaying);
+        };
       }
       return;
     }
@@ -24,12 +42,31 @@ export const VideoPlayer: React.FC<Props> = ({ src, muted }) => {
     const hls = new Hls({ maxBufferLength: 10, maxMaxBufferLength: 15 });
     hls.loadSource(src);
     hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) hls.destroy();
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      onHealthChange("playing");
+      video.play().catch(() => {});
     });
 
-    return () => hls.destroy();
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) {
+        onHealthChange("error");
+        hls.destroy();
+      } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        onHealthChange("buffering");
+      }
+    });
+
+    const onWaiting = () => onHealthChange("buffering");
+    const onPlaying = () => onHealthChange("playing");
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("playing", onPlaying);
+
+    return () => {
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("playing", onPlaying);
+      hls.destroy();
+    };
   }, [src]);
 
   useEffect(() => {
