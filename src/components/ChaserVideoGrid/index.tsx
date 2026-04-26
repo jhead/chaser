@@ -1,90 +1,76 @@
-import { useContext, useState } from "react";
-import { VideoContainer } from "../VideoContainer";
-import { ChasersContext } from "../../ctx/ChasersContext";
+import { useContext } from "react";
 import styled from "@emotion/styled";
-import { Chaser } from "../../services/chasers";
+import { ChasersContext } from "../../ctx/ChasersContext";
+import { VideoTile } from "../VideoContainer";
 
-type ChaserVideoGridProps = {
-  onSelect: (chaser: Chaser | null) => void;
-  onHover: (chaser: Chaser | null) => void;
+type Props = {
+  audioId: string | null;
+  onAudioToggle: (id: string) => void;
 };
 
-export const ChaserVideoGrid: React.FC<ChaserVideoGridProps> = ({
-  onHover,
-}) => {
-  const { chasers } = useContext(ChasersContext);
-  const [selected, setSelected] = useState<string | null>();
+function gridCols(n: number): number {
+  if (n <= 1) return 1;
+  if (n === 2) return 2;
+  if (n === 3) return 3;
+  if (n === 4) return 2;  // 2×2
+  if (n === 5) return 3;  // 3+2
+  if (n === 6) return 3;  // 3×2
+  if (n === 7) return 4;  // 4+3
+  if (n === 8) return 4;  // 4×2
+  if (n === 9) return 3;  // 3×3
+  if (n <= 12) return 4;  // 4×3
+  return 5;
+}
 
-  const numChasers = chasers.length;
-  const numChasersOnline = chasers.filter(
-    (chaser) => chaser.properties.stream_status
-  ).length;
+export const ChaserVideoGrid: React.FC<Props> = ({ audioId, onAudioToggle }) => {
+  const { streams } = useContext(ChasersContext);
 
-  const selectedChaser = chasers.find(
-    (chaser) => chaser.properties.id === selected
-  );
-
-  const filteredChasers = chasers.filter(
-    (chaser) => chaser.properties.id !== selected
-  );
-
-  if (selectedChaser) {
-    filteredChasers.unshift(selectedChaser);
+  if (streams.length === 0) {
+    return (
+      <Empty>
+        <EmptyText>No live streams</EmptyText>
+      </Empty>
+    );
   }
 
+  const cols = gridCols(streams.length);
+  const rows = Math.ceil(streams.length / cols);
+
   return (
-    <>
-      <div>
-        {numChasersOnline} Chasers Streaming ({numChasers} Active)
-      </div>
-      <GridContainer>
-        {filteredChasers.map((chaser) => (
-          <GridVideoContainer
-            chaser={chaser}
-            key={chaser.properties.id}
-            className={chaser.properties.id === selected ? `expanded` : ""}
-            onClick={() => {
-              if (chaser.properties.id === selectedChaser?.properties.id) {
-                setSelected(null);
-              } else {
-                setSelected(chaser.properties.id);
-              }
-            }}
-            onMouseOver={() => (onHover ? onHover(chaser) : null)}
-            onMouseLeave={() => (onHover ? onHover(null) : null)}
-          />
-        ))}
-      </GridContainer>
-    </>
+    <Grid $cols={cols} $rows={rows}>
+      {streams.map((stream) => (
+        <VideoTile
+          key={stream.id}
+          stream={stream}
+          muted={audioId !== stream.id}
+          active={audioId === stream.id}
+          onClick={() => onAudioToggle(stream.id)}
+        />
+      ))}
+    </Grid>
   );
 };
 
-const GridContainer = styled.div`
+const Grid = styled.div<{ $cols: number; $rows: number }>`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 250px));
-  gap: 0;
+  grid-template-columns: repeat(${(p) => p.$cols}, 1fr);
+  grid-template-rows: repeat(${(p) => p.$rows}, 1fr);
   width: 100%;
-  padding: 10px;
+  height: 100%;
+  background: #000;
+  gap: 1px;
+`;
+
+const Empty = styled.div`
+  height: 100%;
+  display: flex;
+  align-items: center;
   justify-content: center;
 `;
 
-const GridVideoContainer = styled(VideoContainer)`
-  background: #666;
-  padding: 0;
-  color: white;
-  height: 125px;
-
-  transition: all 100ms ease-in-out;
-
-  &:hover,
-  &.expanded {
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.35);
-    z-index: 1;
-  }
-
-  &.expanded {
-    width: 100%;
-    height: auto;
-    grid-column: 1 / -1;
-  }
+const EmptyText = styled.p`
+  color: #2a2a2a;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 `;

@@ -1,70 +1,50 @@
 import Hls from "hls.js";
-import React, { VideoHTMLAttributes, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
-export type VideoPlayerProps = {
+type Props = {
   src: string;
-} & VideoHTMLAttributes<HTMLVideoElement>;
-
-const defaultVideoProps: VideoHTMLAttributes<HTMLVideoElement> = {
-  controls: false,
-  autoPlay: false,
-  disablePictureInPicture: true,
+  muted: boolean;
 };
 
-export const VideoPlayer: React.FC<VideoPlayerProps> = ({ src, ...props }) => {
-  const [attempt, setAttempt] = useState(0);
+export const VideoPlayer: React.FC<Props> = ({ src, muted }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (videoRef.current) {
-      initVideoSource(src, videoRef.current, () => {
-        setAttempt((att) => att + 1);
-      });
-    }
-  }, [src, attempt]);
+    const video = videoRef.current;
+    if (!video) return;
 
-  return <video ref={videoRef} {...props} {...defaultVideoProps}></video>;
-};
-
-const initVideoSource = (
-  source: string,
-  videoElement: HTMLVideoElement,
-  onDestroy: () => void
-) => {
-  if (!Hls.isSupported()) {
-    if (videoElement.canPlayType("application/vnd.apple.mpegurl")) {
-      videoElement.src = source;
-      videoElement.addEventListener("loadedmetadata", () => {
-        videoElement.play();
-      });
-    }
-
-    return;
-  }
-  const hls = new Hls();
-
-  hls.loadSource(source);
-  hls.attachMedia(videoElement);
-
-  hls.on(Hls.Events.MANIFEST_PARSED, () => {
-    videoElement.play();
-  });
-
-  hls.on(Hls.Events.ERROR, (event, data) => {
-    console.log("hls error", event, data.fatal, data.type);
-    if (data.fatal) {
-      switch (data.type) {
-        case Hls.ErrorTypes.NETWORK_ERROR:
-          hls.startLoad();
-          break;
-        case Hls.ErrorTypes.MEDIA_ERROR:
-          hls.recoverMediaError();
-          break;
-        default:
-          hls.destroy();
-          setTimeout(() => onDestroy(), 1000);
-          break;
+    if (!Hls.isSupported()) {
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = src;
+        video.addEventListener("loadedmetadata", () => video.play().catch(() => {}));
       }
+      return;
     }
-  });
+
+    const hls = new Hls({ maxBufferLength: 10, maxMaxBufferLength: 15 });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) hls.destroy();
+    });
+
+    return () => hls.destroy();
+  }, [src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = muted;
+    if (!muted) video.volume = 0.8;
+  }, [muted]);
+
+  return (
+    <video
+      ref={videoRef}
+      muted
+      playsInline
+      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+    />
+  );
 };

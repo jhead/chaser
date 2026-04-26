@@ -1,169 +1,109 @@
-import { PropsOf } from "@emotion/react";
 import styled from "@emotion/styled";
 import "leaflet/dist/leaflet.css";
-import {
-  PropsWithChildren,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
-import { AppContext } from "../../ctx/AppContext";
+import { useContext } from "react";
+import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import { ChasersContext } from "../../ctx/ChasersContext";
-import L from "leaflet";
-import { RADAR_SITES } from "../../data/radarSites";
 
-export type Coordinate = {
-  lat: number;
-  lng: number;
+type Props = {
+  onClose: () => void;
 };
 
-export type MarkerData = {
-  id: string;
-  label: string;
-  coordinate: Coordinate;
-  isActive?: boolean;
+export const MapPanel: React.FC<Props> = ({ onClose }) => {
+  const { streams } = useContext(ChasersContext);
+  const mapped = streams.filter((s) => s.lat != null && s.lng != null);
+
+  return (
+    <Panel>
+      <PanelHeader>
+        <HeaderTitle>Chasers</HeaderTitle>
+        <CloseBtn onClick={onClose} aria-label="Close map">✕</CloseBtn>
+      </PanelHeader>
+      <MapWrap>
+        <MapContainer
+          center={[39, -98]}
+          zoom={4}
+          style={{ height: "100%", width: "100%" }}
+          zoomControl={true}
+        >
+          <TileLayer
+            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            attribution="&copy; OpenStreetMap &copy; CARTO"
+          />
+          {mapped.map((stream) => (
+            <CircleMarker
+              key={stream.id}
+              center={[stream.lat!, stream.lng!]}
+              radius={5}
+              pathOptions={{
+                fillColor: "#3b82f6",
+                color: "#1d4ed8",
+                fillOpacity: 0.9,
+                weight: 1.5,
+              }}
+            >
+              <Popup>
+                <strong>{stream.name}</strong>
+                {stream.location && <><br />{stream.location}</>}
+              </Popup>
+            </CircleMarker>
+          ))}
+        </MapContainer>
+      </MapWrap>
+    </Panel>
+  );
 };
 
-export type RadarSite = {
-  id: string;
-  name: string;
-  coordinate: Coordinate;
-};
-
-const StyledPopup = styled(Popup)`
-  white-space: pre-wrap;
+const Panel = styled.div`
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  width: 320px;
+  height: 300px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #222;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
 `;
 
-type PopupProps = {
-  isActive?: boolean;
-} & PropsOf<typeof StyledPopup>;
+const PanelHeader = styled.div`
+  background: #0d0d0d;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0;
+`;
 
-const DynamicPopup: React.FC<PropsWithChildren<PopupProps>> = ({
-  isActive,
-  children,
-  ...extraProps
-}) => {
-  const map = useMap();
-  const ref = useRef<any>(undefined);
+const HeaderTitle = styled.span`
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #555;
+  text-transform: uppercase;
+`;
 
-  useEffect(() => {
-    if (!ref.current) return;
+const MapWrap = styled.div`
+  flex: 1;
+  overflow: hidden;
+`;
 
-    if (isActive) {
-      ref.current?.openOn(map);
-    } else {
-      map.closePopup(ref.current);
-    }
-  }, [isActive, map]);
+const CloseBtn = styled.button`
+  background: none;
+  border: none;
+  color: #444;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 5px;
+  line-height: 1;
+  border-radius: 4px;
+  transition: all 100ms ease;
 
-  return (
-    <StyledPopup ref={ref} {...extraProps}>
-      {children}
-    </StyledPopup>
-  );
-};
-
-// Custom icon for radar sites
-const radarIcon = new L.Icon({
-  iconUrl:
-    "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIxOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDA2NmZmIiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDA2NmZmIiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSI2IiBmaWxsPSIjMDA2NmZmIiBzdHJva2Utd2lkdGg9IjMiLz48L3N2Zz4=",
-  iconSize: [40, 40],
-  iconAnchor: [20, 20],
-  popupAnchor: [0, -20],
-});
-
-// Custom icon for selected radar sites
-const selectedRadarIcon = new L.Icon({
-  iconUrl:
-    "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIxOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDBmZjAwIiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDBmZjAwIiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSI2IiBmaWxsPSIjMDBmZjAwIiBzdHJva2Utd2lkdGg9IjMiLz48L3N2Zz4=",
-  iconSize: [40, 40],
-  iconAnchor: [20, 20],
-  popupAnchor: [0, -20],
-});
-
-export type ChaserMapProps = {
-  selectedRadar: RadarSite | null;
-  onRadarSelect: (radar: RadarSite | null) => void;
-};
-
-export const ChaserMap: React.FC<ChaserMapProps> = ({
-  selectedRadar,
-  onRadarSelect,
-}) => {
-  const { activeChaser } = useContext(AppContext);
-  const { chasers } = useContext(ChasersContext);
-  const [markers, setMarkers] = useState<MarkerData[]>([]);
-
-  useEffect(() => {
-    const markers: MarkerData[] = chasers.map((chaser) => {
-      const [lng, lat] = chaser.geometry.coordinates;
-      const label = `${chaser.properties.name}\n${chaser.properties.location}`;
-      return {
-        id: chaser.properties.id,
-        label,
-        coordinate: { lat, lng },
-        isActive: activeChaser === chaser.properties.id,
-      };
-    });
-
-    setMarkers(markers);
-  }, [chasers, activeChaser]);
-
-  return (
-    <MapComponent
-      markers={markers}
-      selectedRadar={selectedRadar}
-      onRadarSelect={onRadarSelect}
-    />
-  );
-};
-
-export type MapProps = {
-  markers: MarkerData[];
-  selectedRadar: RadarSite | null;
-  onRadarSelect: (radar: RadarSite | null) => void;
-};
-
-export const MapComponent: React.FC<MapProps> = ({
-  markers,
-  selectedRadar,
-  onRadarSelect,
-}) => {
-  const handleRadarClick = (site: RadarSite) => {
-    onRadarSelect(site);
-  };
-
-  return (
-    <MapContainer center={[39, -98]} zoom={4} style={{ height: "50%", width: "100%" }}>
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      {markers.map((marker) => (
-        <Marker
-          key={marker.id}
-          position={[marker.coordinate.lat, marker.coordinate.lng]}
-        >
-          <DynamicPopup isActive={marker.isActive}>{marker.label}</DynamicPopup>
-        </Marker>
-      ))}
-      {RADAR_SITES.map((site) => (
-        <Marker
-          key={site.id}
-          position={[site.coordinate.lat, site.coordinate.lng]}
-          icon={selectedRadar?.id === site.id ? selectedRadarIcon : radarIcon}
-          eventHandlers={{
-            click: () => handleRadarClick(site),
-          }}
-        >
-          <DynamicPopup>
-            <div>
-              <strong>{site.name}</strong>
-              <br />
-              ID: {site.id}
-            </div>
-          </DynamicPopup>
-        </Marker>
-      ))}
-    </MapContainer>
-  );
-};
+  &:hover {
+    color: #fff;
+    background: #1e1e1e;
+  }
+`;
